@@ -150,28 +150,28 @@ function flatten(roster) {
 }
 
 /**
- * Default red-team panel members that cannot run. The panel is dispatched
- * without asking the user, so a member that lost its grunt must be named.
+ * The one stored form of a red-team panel: deduplicated and sorted by code
+ * unit. Not localeCompare, which ties distinct ids (`t/ab`, `t/a\u200Db`) and
+ * would leave their order to the caller.
  *
- * @param {{grunts?: Record<string, any>, redteam?: string[]}} roster
- * @returns {{missing: string[], disabled: string[]}}
- *   missing: no grunt entry; disabled: parked, skipped until enabled again
+ * @param {string[]} [ids]
+ * @returns {string[]}
  */
-export function panelProblems({ grunts = {}, redteam = [] }) {
-  return {
-    missing: redteam.filter((id) => !Object.hasOwn(grunts, id)),
-    disabled: redteam.filter((id) => Object.hasOwn(grunts, id) && grunts[id]?.disable === true),
-  };
+export function canonicalPanel(ids = []) {
+  return [...new Set(ids)].sort();
 }
 
 /**
  * Compare the roster on disk with the one being applied. The unit is the AGENT,
  * which is also the unit on disk — so `removed` is exactly the set of files that
- * would be deleted, and the guard has one thing to count.
+ * would be deleted, and the guard has one thing to count. The red-team panel is
+ * not an agent and is reported beside them.
  *
- * @param {Record<string, Record<string, any>>} current
- * @param {Record<string, Record<string, any>>} next
- * @returns {{added: string[], removed: string[], changed: string[], unchanged: string[]}}
+ * @param {Record<string, any>} current
+ * @param {Record<string, any>} next
+ * @returns {{added: string[], removed: string[], changed: string[], unchanged: string[],
+ *   redteam: {changed: boolean, before: string[], after: string[]}}}
+ *   redteam: the default panel on both sides, canonical; [] means none
  */
 export function diffRoster(current, next) {
   const cur = flatten(current);
@@ -205,10 +205,14 @@ export function diffRoster(current, next) {
   }
   for (const k of cur.keys()) if (!nxt.has(k)) removed.push(k);
 
+  const before = canonicalPanel(current?.redteam);
+  const after = canonicalPanel(next?.redteam);
+
   return {
     added: added.sort(),
     removed: removed.sort(),
     changed: changed.sort(),
     unchanged: unchanged.sort(),
+    redteam: { changed: JSON.stringify(before) !== JSON.stringify(after), before, after },
   };
 }

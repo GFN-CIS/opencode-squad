@@ -767,7 +767,7 @@ export function formatSummary({
  * @param {BillingContext & {context?: number|null, llmbCandidates?: string[]}} [opts]
  *   context: opencode catalog limit; llmbCandidates: llmbenchmark ids that all
  *   match (see resolveLlmbIdentity), none fetched; the rest is how the model is paid
- *   for, as the summary has it
+ *   for and the owner's rules, as the summary has them
  * @returns {string}
  */
 export function formatDetail(id, detail, si, opts = {}) {
@@ -795,6 +795,8 @@ export function formatDetail(id, detail, si, opts = {}) {
     : facts.price;
   const serving = [facts.ctx, facts.billing, price].filter(Boolean);
   if (serving.length) head.push(`Serving: ${serving.join(" · ")}`);
+  const rules = ownerRules(id, { note: opts.note, providers: opts.plans });
+  if (rules.length) head.push(`owner rule: ${rules.join(" / ")}`);
   const scores = Array.isArray(detail?.scores) ? detail.scores : [];
   if (!scores.length) {
     const c = opts.llmbCandidates;

@@ -75,13 +75,26 @@ test("FR-049: a patch leaving a panel model without a grunt writes nothing and n
   }
 }, 120_000);
 
-test("FR-050: a stale panel on disk leaves the squad readable and is named by the dump", async () => {
-  const grunts = { "p/m": {}, "p/n": { disable: true } };
-  await writeStore(JSON.stringify({ version: 1, grunts, redteam: ["p/n", "p/x"] }));
-  const dump = await runCode("return await tools.squad_dump({})", GLOBAL_ALLOW);
-  expect(dump).toContain("redteam: p/x has no grunt");
-  expect(dump).toContain("redteam: the grunt of p/n is disabled");
-  expect(dump).toContain('"p/m"');
+test("FR-050: with a stale panel the healthy grunt stays registered, and the dump lists it and names the rest", async () => {
+  // p/m healthy, p/n disabled, p/q's agent id held by the user's own agent, p/x without a grunt.
+  const grunts = { "p/m": {}, "p/n": { disable: true }, "p/q": {} };
+  const redteam = ["p/m", "p/n", "p/q", "p/x"];
+  await writeStore(JSON.stringify({ version: 1, grunts, redteam }));
+  const dump = await runCode("return await tools.squad_dump({})", GLOBAL_ALLOW, {
+    prepare: async (project) => {
+      await fs.mkdir(path.join(project, "agent"), { recursive: true });
+      await fs.writeFile(
+        path.join(project, "agent", "grunt-p-q.md"),
+        "---\ndescription: mine\nmode: subagent\nmodel: own/model\n---\n\nHAND-WRITTEN PROMPT\n",
+      );
+    },
+  });
+  // The list comes from the host's live agents, unlike the roster JSON above it.
+  const [, list] =
+    dump.match(/^grunts registered here \(model -> agent id\):\n((?: {2}.*\n)+)/m) ?? [];
+  expect(list).toBe("  p/m -> grunt-p-m\n");
+  const noted = [...dump.matchAll(/redteam: (\S+) has no grunt registered here/g)].map((m) => m[1]);
+  expect(noted).toEqual(["p/n", "p/q", "p/x"]);
 }, 90_000);
 
 test("FR-020: a grunt cannot patch the roster", async () => {

@@ -1,12 +1,5 @@
 import { expect, test } from "vitest";
-import {
-  buildRoster,
-  diffRoster,
-  NOTES_CLOSE,
-  NOTES_OPEN,
-  panelProblems,
-  parseAgentFile,
-} from "../src/roster.js";
+import { buildRoster, diffRoster, NOTES_CLOSE, NOTES_OPEN, parseAgentFile } from "../src/roster.js";
 import { validateRoster } from "../src/roster-schema.js";
 
 const FILE = [
@@ -112,6 +105,7 @@ test("diffRoster works per AGENT, so removed is exactly the files that would go"
     removed: ["drill a/keep", "grunt a/drop"],
     changed: ['grunt a/retune: variant "low" -> "high"'],
     unchanged: ["grunt a/keep"],
+    redteam: { changed: false, before: [], after: [] },
   });
 });
 
@@ -203,13 +197,4 @@ test("validateRoster checks the shape of the red-team panel, not its membership"
     "redteam[1] is not a provider/model id",
     "redteam[2] is not a provider/model id",
   ]);
-});
-
-test("panelProblems names members without a grunt and disabled ones", () => {
-  const grunts = { "a/on": {}, "a/off": { disable: true } };
-  expect(panelProblems({ grunts, redteam: ["a/on", "a/off", "a/gone"] })).toEqual({
-    missing: ["a/gone"],
-    disabled: ["a/off"],
-  });
-  expect(panelProblems({ grunts })).toEqual({ missing: [], disabled: [] });
 });

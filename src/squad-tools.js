@@ -27,7 +27,8 @@ export const TOOL_DESCRIPTIONS = {
   squad_dump:
     "Read the current squad roster: every squad agent, grouped as `grunts` and " +
     "`drills` and keyed by model id, with its per-agent settings, plus `redteam`, the default " +
-    "red-team panel, when one is saved. ALWAYS call this " +
+    "red-team panel, when one is saved, and the grunts registered here with their agent ids. " +
+    "ALWAYS call this " +
     "before squad_patch — the roster is a document you edit, not one you retype. " +
     "Returns JSON with a `revision`; pass the edited document back WITH it.",
   squad_metrics:
@@ -35,7 +36,7 @@ export const TOOL_DESCRIPTIONS = {
     "name — pass the `model:` of every grunt/drill in your inventory. Call it ONCE " +
     "per chat, before your first routing decision; the result stays in your " +
     "history. Call it again only after your context was compacted or the squad " +
-    "changed. Data is fetched live (cached up to 48h), so trust it over any number " +
+    "changed, and for every red-team (squad-redteam). Data is fetched live (cached up to 48h), so trust it over any number " +
     "you remember. `full: true` returns EVERY metric for up to 6 models, for a " +
     "close call the one-line summary does not settle.",
   squad_patch:

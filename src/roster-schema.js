@@ -55,7 +55,7 @@ const RosterSchema = z.strictObject({
   grunts: agentMap("grunts").describe(ARG_DESCRIPTIONS["patch.grunts"]).optional(),
   drills: agentMap("drills").describe(ARG_DESCRIPTIONS["patch.drills"]).optional(),
   // Shape only: whether each id has a grunt is checked at the patch
-  // (panelProblems in src/roster.js), so a stale panel in a hand-edited
+  // (planPatch in src/squad-apply.js), so a stale panel in a hand-edited
   // squad.json is reported and never takes the whole squad down.
   redteam: z
     .array(z.string({ error: PANEL_ID_MESSAGE }).regex(MODEL_ID_RE, { error: PANEL_ID_MESSAGE }), {

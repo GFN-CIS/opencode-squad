@@ -105,7 +105,7 @@ OpenCode retries a rate-limited call up to 10 times, waiting up to 15 minutes ea
 - The roster is one global file, `squad.json` in the OpenCode config dir (`~/.config/opencode/` or `$XDG_CONFIG_HOME/opencode/`), written only by the plugin. No agent files are created; agents are registered through OpenCode's agent API.
 - Edit it through `squad-draft`, or directly with `squad_dump` then `squad_patch`. A patch must carry the `revision` from the dump, so two sessions cannot overwrite each other, and removing an agent needs `allow_remove`.
 - Per agent you can set `variant` (reasoning level, checked against what OpenCode accepts), `steps`, `notes` and `disable`. Descriptions are generated from `model_data.json`.
-- `redteam` lists the models of the default red-team panel; each needs a grunt. If none is saved, the first red-team picks the strongest grunt per provider and saves that. A patch without the field keeps the panel, `[]` clears it. Plugin versions without this field reject a `squad.json` that has it, so update every OpenCode process that shares the config.
+- `redteam` lists the models of the default red-team panel; each needs a grunt. If none is saved, the first red-team picks a panel and saves it, by the rule in `skills/squad-redteam/SKILL.md`. A patch without the field keeps the panel, `[]` clears it. Plugin versions without this field reject a `squad.json` that has it, so update every OpenCode process that shares the config.
 - Put weak models in `grunts` only. A weak reviewer either rubber-stamps or invents faults, which is worse than no review.
 - Drills stay read-only even under a global `allow *`: the role's rules come after yours.
 - An agent of your own at a squad id (`grunt-<provider>-<model>`) wins; that squad entry is skipped and `squad_dump` says so.
@@ -117,7 +117,7 @@ The lead calls these itself; you rarely need to.
 
 | Tool | Returns |
 | --- | --- |
-| `squad_dump` | the roster, its `revision`, accepted variants per model, problems |
+| `squad_dump` | the roster, its `revision`, the grunts registered here, accepted variants per model, problems |
 | `squad_patch` | writes a new roster; refuses stale revisions and unasked deletions |
 | `squad_metrics` | benchmarks, price, context and billing per model, from SuperIndex and llmbenchmark.ai, refreshed every 48 h |
 | `squad_session` | whether a subagent session's cache is still warm, its context size, why its result came back empty; with no arguments, the time and the caller's context size |

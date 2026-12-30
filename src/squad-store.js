@@ -15,6 +15,7 @@ import path from "node:path";
 
 import { writeFileAtomic } from "./fs-atomic.js";
 import { opencodeConfigDir } from "./paths.js";
+import { canonicalPanel } from "./roster.js";
 import { validateRoster } from "./roster-schema.js";
 
 const STORE_VERSION = 1;
@@ -190,7 +191,7 @@ function normalize(roster) {
   /** @param {Record<string, any> | undefined} map */
   const sorted = (map) =>
     Object.fromEntries(Object.entries(map ?? {}).sort(([a], [b]) => a.localeCompare(b)));
-  const panel = [...new Set(roster.redteam ?? [])].sort((a, b) => a.localeCompare(b));
+  const panel = canonicalPanel(roster.redteam);
   return {
     grunts: sorted(roster.grunts),
     drills: sorted(roster.drills),

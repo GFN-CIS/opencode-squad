@@ -221,3 +221,34 @@ test("models and providers come from one read: project over global by key, globa
     fs.rmSync(project, { recursive: true, force: true });
   }
 });
+
+test("a session below the project root reads the root's file, then its own on top", () => {
+  const project = path.join(root, "project");
+  const sub = path.join(project, "pkg");
+  for (const [dir, models] of [
+    [project, { "a/b": { info: "root ab" }, "c/d": { info: "root cd" } }],
+    [sub, { "a/b": { info: "sub ab" } }],
+  ]) {
+    fs.mkdirSync(path.join(dir, ".opencode"), { recursive: true });
+    fs.writeFileSync(path.join(dir, ".opencode", "model_data.json"), JSON.stringify({ models }));
+  }
+  const infos = (...args) =>
+    Object.fromEntries(
+      Object.entries(loadModelSettings(...args).models).map(([id, m]) => [id, m.info]),
+    );
+  expect(infos(sub)).toEqual({ "a/b": "sub ab" });
+  expect(infos(sub, project)).toEqual({ "a/b": "sub ab", "c/d": "root cd" });
+  expect(infos(project, project)).toEqual({ "a/b": "root ab", "c/d": "root cd" });
+});
+
+test("the settings cache tells project roots apart even when their files stat alike", () => {
+  const read = (name) => {
+    const project = path.join(root, name);
+    const file = path.join(project, ".opencode", "model_data.json");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ models: { "a/b": { info: name } } }));
+    fs.utimesSync(file, 1, 1);
+    return loadModelSettings(path.join(root, "session"), project).models["a/b"].info;
+  };
+  expect([read("one"), read("two")]).toEqual(["one", "two"]);
+});

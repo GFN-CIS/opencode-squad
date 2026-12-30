@@ -50,7 +50,6 @@ import {
   isSilentHang,
   normalizeGuardConfig,
 } from "../../src/rate-limit-guard.js";
-import { panelProblems } from "../../src/roster.js";
 import { validatePatchInput } from "../../src/roster-schema.js";
 import {
   formatNow,
@@ -176,7 +175,10 @@ export default {
 
     // { package: "opencode-squad", options: { rate_limit_guard } }.
     const guardConfig = normalizeGuardConfig(ctx.options?.rate_limit_guard);
-    const directory = ctx.location?.directory;
+    // The host's project directory is the repository root; outside one it is
+    // the session's directory.
+    const projectSettings = () =>
+      loadModelSettings(ctx.location?.directory, ctx.location?.project?.directory);
 
     // --- lazy, process-lifetime lookups ---
 
@@ -322,8 +324,13 @@ export default {
         // The late transform then finds no probe and adds no global rules.
       }
     });
-    /** What squad_dump and squad_patch say about the squad beyond its roster. */
-    const squadNotes = () => {
+    /**
+     * What squad_dump and squad_patch say about the squad beyond its roster.
+     *
+     * @param {Map<string, string>} registered  registeredGrunts(), read first:
+     *   listing the agents can refresh lateReport
+     */
+    const squadNotes = (registered) => {
       const notes = [];
       for (const id of lateReport.foreign) {
         notes.push(
@@ -346,12 +353,9 @@ export default {
               "registered; keep one of them",
           );
         }
-        const panel = panelProblems(store.roster);
-        for (const id of panel.missing) {
-          notes.push(`redteam: ${id} has no grunt, so the default red-team panel runs without it`);
-        }
-        for (const id of panel.disabled) {
-          notes.push(`redteam: the grunt of ${id} is disabled, so the panel runs without it`);
+        for (const id of store.roster.redteam ?? []) {
+          if (registered.has(id)) continue;
+          notes.push(`redteam: ${id} has no grunt registered here, so the panel runs without it`);
         }
       }
       for (const id of lateReport.stray) {
@@ -423,6 +427,19 @@ export default {
         const role = squadRoleOf(a?.id);
         return role && lateReport.built.includes(a.id) ? [{ agent: a, role }] : [];
       });
+    };
+    /**
+     * The grunts that can be dispatched here, model id -> agent id. The model
+     * is the live agent's, so a red-team reaches the model it names.
+     */
+    const registeredGrunts = async () => {
+      /** @type {Map<string, string>} */
+      const grunts = new Map();
+      for (const { agent, role } of await liveSquad()) {
+        if (role !== "grunt" || !agent.model) continue;
+        grunts.set(`${agent.model.providerID}/${agent.model.id}`, agent.id);
+      }
+      return grunts;
     };
     let syncing = Promise.resolve();
     /**
@@ -568,7 +585,7 @@ export default {
               }),
             };
           }
-          const modelData = loadModelSettings(directory).models;
+          const modelData = projectSettings().models;
           const reports = await Promise.all(
             ids.map(async (sessionID) => {
               let facts;
@@ -689,13 +706,17 @@ export default {
           const roster = squad.roster;
           const { revision } = squad;
           const count = Object.keys(roster.grunts).length + Object.keys(roster.drills).length;
-          const notes = squadNotes();
+          const registered = await registeredGrunts();
+          const notes = squadNotes(registered);
           const note = notes.length ? `\n\nnotes:\n${notes.map((c) => `  ${c}`).join("\n")}` : "";
+          const runnable =
+            "\n\ngrunts registered here (model -> agent id):\n" +
+            ([...registered].map(([model, id]) => `  ${model} -> ${id}`).join("\n") || "  none");
           const variantLines = formatVariantLines(await getVariantMap(), roster);
           return {
             content:
               `Squad roster: ${storeFile}\n${JSON.stringify({ revision, ...roster }, null, 2)}` +
-              `${note}${variantLines}\n\n` +
+              `${note}${runnable}${variantLines}\n\n` +
               "To change the squad, pass this same document back to squad_patch with your " +
               "edits applied — its revision included, and every agent you were not asked to " +
               "touch kept.",
@@ -731,7 +752,7 @@ export default {
           const limits = await getLimitMap();
           // How each model is paid for, read once for both views so the full
           // detail and the summary agree on it.
-          const settings = loadModelSettings(directory);
+          const settings = projectSettings();
           const notes = settings.found ? settings.models : null;
           const plans = settings.providers;
           const authTypes = loadAuthTypes();
@@ -902,15 +923,6 @@ export default {
             // field would otherwise lose the user's choice silently.
             const panel = valid.redteam ?? current.redteam;
             if (panel?.length) roster.redteam = panel;
-            const { missing } = panelProblems(roster);
-            if (missing.length) {
-              return {
-                refused:
-                  "REFUSED: the default red-team panel (`redteam`) names models without a grunt " +
-                  `in this roster: ${missing.join(", ")}. Nothing was written. Add the grunt, or ` +
-                  "pass `redteam` without that model.",
-              };
-            }
             // A hand-authored agent already holding an id this roster wants.
             const foreign = [];
             for (const [key, role] of /** @type {const} */ ([
@@ -946,7 +958,7 @@ export default {
               foreign,
             });
             if (result.ok) writeStore(storeFile, roster);
-            return { result, previousPanel: current.redteam };
+            return { result };
           });
           if (locked.busy) {
             const holder = locked.holder;
@@ -966,14 +978,13 @@ export default {
             };
           }
           if ("refused" in locked.value) return { content: locked.value.refused };
-          const { result, previousPanel } = locked.value;
+          const { result } = locked.value;
           if (result.ok) await syncSquadAgents({ force: true });
           return {
             content: formatPatchReport(result, {
               store: storeFile,
               roster,
-              notes: squadNotes(),
-              previousPanel,
+              notes: squadNotes(await registeredGrunts()),
             }),
             metadata: { ok: result.ok, ...result.diff },
           };

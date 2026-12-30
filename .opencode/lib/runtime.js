@@ -84,15 +84,16 @@ export async function getMetrics(waitMs = 10_000) {
   return readMetrics(METRICS_DIR);
 }
 
-// Hand-editable model_data.json, looked for beside the agent dirs opencode
-// merges: the project's .opencode and the global config dir. One read serves
-// both sections, so `models` and `providers` always come from the same
-// version of each file; project entries win over global ones key by key.
+// Hand-editable model_data.json, looked for in the global config dir, the
+// project root's .opencode and, for a session opened below the root, its own
+// directory's; directories in between are not searched. One read serves both
+// sections, so `models` and `providers` always come from the same version of
+// each file; later files win over earlier ones key by key.
 // `directory: null` reads the global file only.
 //
 // Cached on the files' (mtime, size), not for the process lifetime: the
 // desktop service lives for hours, and a forever-cache meant an edited `info`
-// reached nobody until a restart. Keyed by project directory: one OpenCode 2
+// reached nobody until a restart. Keyed by the files read: one OpenCode 2
 // service process hosts plugin instances for several projects, and its cwd is
 // none of them.
 //
@@ -101,14 +102,16 @@ export async function getMetrics(waitMs = 10_000) {
 // derive owner-visible output from it can refuse instead of silently dropping
 // the owner's rules.
 /** @typedef {{models: Record<string, any>, providers: Record<string, any>, found: boolean, problems: string[]}} ModelSettings */
-/** @type {Map<string|null, {sig: string, settings: ModelSettings}>} */
+/** @type {Map<string, {sig: string, settings: ModelSettings}>} */
 const _modelSettingsCache = new Map();
 const globalModelDataFile = () =>
   path.join(opencodeConfigDir(process.env, os.homedir()), "model_data.json");
-/** @param {string|null} directory */
-const modelDataFiles = (directory) => [
+/** @param {string|null} directory @param {string} [root] */
+const modelDataFiles = (directory, root) => [
   globalModelDataFile(),
-  ...(directory ? [path.join(directory, ".opencode", "model_data.json")] : []),
+  ...[...new Set([root, directory])].flatMap((dir) =>
+    dir ? [path.join(dir, ".opencode", "model_data.json")] : [],
+  ),
 ];
 /** @param {string} file */
 const statSig = (file) => {
@@ -121,17 +124,18 @@ const statSig = (file) => {
 };
 
 /**
- * @param {string|null} [directory] project root; defaults to the process cwd
+ * @param {string|null} [directory] the session's directory; defaults to the process cwd
+ * @param {string} [root] project root, when known; may equal `directory`
  * @returns {ModelSettings}
  */
-export function loadModelSettings(directory = process.cwd()) {
-  const files = modelDataFiles(directory);
+export function loadModelSettings(directory = process.cwd(), root) {
+  const files = modelDataFiles(directory, root);
+  const key = files.join("\0");
   const sig = files.map(statSig).join("|");
-  const hit = _modelSettingsCache.get(directory);
+  const hit = _modelSettingsCache.get(key);
   if (hit?.sig === sig) return hit.settings;
   /** @type {ModelSettings} */
   const settings = { models: {}, providers: {}, found: false, problems: [] };
-  // Global first, then project on top.
   for (const file of files) {
     const read = readModelDataFile(file);
     if (read.state === "missing") continue;
@@ -143,7 +147,7 @@ export function loadModelSettings(directory = process.cwd()) {
     Object.assign(settings.models, read.data.models);
     Object.assign(settings.providers, read.data.providers ?? {});
   }
-  _modelSettingsCache.set(directory, { sig, settings });
+  _modelSettingsCache.set(key, { sig, settings });
   return settings;
 }
 

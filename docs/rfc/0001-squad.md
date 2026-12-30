@@ -120,7 +120,7 @@ Roster:
 | FR-024 | **WHILE** another process holds the roster lock, **THE** `squad_patch` tool **SHALL** write nothing and leave the lock in place, and name its holder per CON-011. | GOAL-5 |
 | FR-048 | **THE** `squad.json` file **MAY** hold a default red-team panel, `redteam`; `squad_dump` **SHALL** return it, and a patch without the field **SHALL** keep it. | GOAL-5 |
 | FR-049 | **IF** a patch would leave the red-team panel naming a model without a grunt, **THEN** it **SHALL** write nothing and name the model. | GOAL-5 |
-| FR-050 | **IF** the panel in `squad.json` names a model whose grunt is missing or disabled, **THEN THE** plugin **SHALL** still register the squad, and `squad_dump` **SHALL** name the model. | GOAL-5 |
+| FR-050 | **THE** `squad_dump` tool **SHALL** list the grunts registered in the caller's location with their models. **IF** the panel in `squad.json` names a model outside that list, **THEN THE** plugin **SHALL** still register the rest of the squad, and `squad_dump` **SHALL** name the model. | GOAL-5 |
 | FR-025 | **THE** plugin **SHALL** replace `squad.json` and `model_data.json` atomically, write through a symlink to its target, keep the file's permission bits, and refuse a dangling symlink. | GOAL-7 |
 
 Owner notes and descriptions:
@@ -225,6 +225,8 @@ Plugin options: `{ "rate_limit_guard": { enabled, retry_on_errors, retryable_err
 | ASM-005 | Accepted risk: a user agent identical in every field to a legacy file is indistinguishable from it and is treated as the squad's. | ASC-1 |
 | ASM-006 | Accepted risk: while the plugin re-registers its late transform, a request for a squad agent fails as unknown. | GOAL-2 |
 | ASM-007 | Accepted risk: another process sees a roster change on its next request, not at once. | GOAL-5 |
+| ASM-008 | Accepted risk: a project's `model_data.json` is read at the repository root and in the session's own directory only. One in a directory between them, or above a session outside a repository, is not seen, so a red-team can miss a rule stated only there. | GOAL-3 |
+| ASM-009 | Accepted risk: the first red-team writes `redteam` to `squad.json`, which plugin versions up to 0.6.1 reject. | GOAL-5 |
 
 ## 5. Found defects
 

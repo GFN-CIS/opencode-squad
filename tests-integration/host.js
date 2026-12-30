@@ -36,12 +36,13 @@ export const model = SessionRunnerModel.resolved(
  * @template T
  * @param {(h: {opencode: any, llm: any, project: string, location: any, resolved: any[]}) => Effect.Effect<T, any, any>} body
  * @param {Record<string, unknown>} [configExtra]  more opencode.json content
- * @param {{prepare?: (project: string) => Promise<void>}} [opts]
+ * @param {{prepare?: (project: string) => Promise<void>, subdir?: string}} [opts]
  *   prepare: lay out files before the host starts (the project is also the
- *   host's config dir, so `<project>/agent/*.md` are loaded agent files)
+ *   host's config dir, so `<project>/agent/*.md` are loaded agent files);
+ *   subdir: open the session in this folder of the project, made by `prepare`
  * @returns {Promise<T>}
  */
-export function withHost(body, configExtra = {}, { prepare } = {}) {
+export function withHost(body, configExtra = {}, { prepare, subdir = "" } = {}) {
   /** Every session the runner resolved a model for, as the host passed it. */
   const resolved = [];
   const program = Effect.gen(function* () {
@@ -79,7 +80,9 @@ export function withHost(body, configExtra = {}, { prepare } = {}) {
         ],
       },
     );
-    const location = Location.Ref.make({ directory: AbsolutePath.make(project) });
+    const location = Location.Ref.make({
+      directory: AbsolutePath.make(path.join(project, subdir)),
+    });
     return yield* body({ opencode, llm, project, location, resolved });
   });
   return Effect.runPromise(Effect.scoped(program));
@@ -114,9 +117,9 @@ export const toolText = (context, id) =>
  *
  * @param {string} js
  * @param {Record<string, unknown>} [configExtra]
- * @param {{agent?: string, prepare?: (project: string) => Promise<void>}} [opts]
+ * @param {{agent?: string, prepare?: (project: string) => Promise<void>, subdir?: string}} [opts]
  */
-export const runCode = (js, configExtra = {}, { agent, prepare } = {}) =>
+export const runCode = (js, configExtra = {}, { agent, prepare, subdir } = {}) =>
   withHost(
     (h) =>
       Effect.gen(function* () {
@@ -141,5 +144,5 @@ export const runCode = (js, configExtra = {}, { agent, prepare } = {}) =>
         return toolText(yield* h.opencode.sessions.context({ sessionID: session.id }), "t-1");
       }),
     configExtra,
-    { prepare },
+    { prepare, subdir },
   );

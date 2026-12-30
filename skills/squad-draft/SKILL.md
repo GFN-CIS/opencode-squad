@@ -158,9 +158,9 @@ job. (If they hand you an explicit list, honor it.)
    other key). No limits or prices: you and sarge know what the common plans
    include, and `squad_metrics` shows the plan next to each model.
 
-4c. **Propose the red-team panel.** If the roster has no `redteam`, propose the
-   strongest grunt of each provider, or the two strongest when there is only one
-   provider. If it has one, leave it alone, unless your delta removes one of its
+4c. **Propose the red-team panel.** If the roster has no `redteam`, propose one by
+   the "Nothing saved" rule of `squad-redteam` (load it), or none when only one grunt
+   is enabled. If it has one, leave it alone, unless your delta removes one of its
    grunts (the patch is refused while `redteam` names it) or adds a clearly
    stronger model: then put the change in the delta.
 

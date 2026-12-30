@@ -1,7 +1,8 @@
-// Suite: model_data.json at startup, in the real OpenCode 2.1.3 host
-// (RFC 0001 FR-028).
+// Suite: model_data.json at startup and a project's own rules, in the real
+// OpenCode 2.1.3 host (RFC 0001 FR-028, FR-040).
 // Run: npm run test:integration   (Node >= 24)
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, expect, test } from "vitest";
@@ -50,4 +51,31 @@ test("FR-028: the global file follows the squad and keeps hand-written fields; a
   expect(after.models["p/n"]).toEqual({ info: "" });
   expect(after.models).not.toHaveProperty("p/gone");
   expect(await fs.readFile(outside, "utf8")).toBe(projectText);
+}, 90_000);
+
+/** What squad_metrics says of p/m when only the project root's file holds a rule. */
+const metricsWithRootRule = ({ git = false, subdir = "" } = {}) =>
+  runCode(
+    'return await tools.squad_metrics({models: ["p/m"]})',
+    { permissions: [{ action: "*", resource: "*", effect: "allow" }] },
+    {
+      subdir,
+      prepare: async (project) => {
+        if (git) execFileSync("git", ["init", "--quiet"], { cwd: project });
+        await fs.mkdir(path.join(project, subdir), { recursive: true });
+        const file = path.join(project, ".opencode", "model_data.json");
+        await fs.mkdir(path.dirname(file), { recursive: true });
+        await fs.writeFile(file, '{"providers": {"p": {"info": "no production config"}}}');
+      },
+    },
+  );
+
+test("FR-040: squad_metrics shows a rule only the project's model_data.json states", async () => {
+  expect(await metricsWithRootRule()).toMatch(/^- p\/m: .*owner rule: no production config/m);
+}, 90_000);
+
+test("FR-040: a session in a subfolder of a git project sees the rule of the root's file", async () => {
+  expect(await metricsWithRootRule({ git: true, subdir: "packages/a" })).toMatch(
+    /^- p\/m: .*owner rule: no production config/m,
+  );
 }, 90_000);

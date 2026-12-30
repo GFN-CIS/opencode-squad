@@ -55,7 +55,7 @@ vi.mock("../.opencode/lib/runtime.js", async (importOriginal) => {
     // A test may swap in its own cache contents.
     getMetrics: async () => globalThis.__squadMetricsData ?? data,
     loadModelSettings: () => ({
-      models: {},
+      models: { "zai-coding-plan/glm-5.3": { info: "no production config" } },
       providers: { "zai-coding-plan": "GLM Coding Pro" },
       found: true,
       problems: [],
@@ -286,6 +286,7 @@ test("squad_metrics renders the asked models, squad roles and full detail", asyn
     );
     expect(summary).toContain("- anthropic/claude-sonnet-5-5: SI 85.2 #7");
     expect(summary).toContain("- no benchmark data: opencode/big-pickle");
+    expect(summary).toContain("owner rule: no production config");
 
     const one = (
       await tools
@@ -297,6 +298,8 @@ test("squad_metrics renders the asked models, squad roles and full detail", asyn
     expect(one).toContain("cursorbench (max): cursorbench_4_0_score=0.426");
     // The full view knows the plan the summary shows (#53).
     expect(one).toMatch(/Serving: ctx 1M · subscription: GLM Coding Pro/);
+    // The full view carries the owner's rules, as the summary does.
+    expect(one).toContain("owner rule: no production config");
   } finally {
     dispose();
     vi.unstubAllGlobals();
@@ -451,6 +454,76 @@ test("squad_patch validates its input with the same schema it advertises", async
       roster: { grunts: { "a/b": { variant: "high" } }, drills: {} },
     });
     expect(fs.readdirSync(directory)).toEqual([]);
+  } finally {
+    dispose();
+  }
+});
+
+test("a red-team panel change is the same in the report, the metadata and the file", async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "squad-host-"));
+  dirs.push(directory);
+  const { tools, dispose } = await setupHost({ directory });
+  // Distinct ids that localeCompare ties: only a total order stores one array.
+  const a = "t/ab";
+  const b = "t/a\u200Db";
+  const send = (redteam) =>
+    tools.get("squad_patch").execute(
+      {
+        revision: storeRevision(defaultStoreFile()),
+        grunts: { [a]: {}, [b]: {} },
+        redteam,
+      },
+      { agent: "build" },
+    );
+  const stored = () => JSON.parse(fs.readFileSync(defaultStoreFile(), "utf8")).redteam;
+  try {
+    const set = await send([a, b]);
+    const panel = stored();
+    expect([...panel].sort()).toEqual([a, b].sort());
+    expect(set.metadata.redteam).toEqual({ changed: true, before: [], after: panel });
+    expect(set.content).toContain(`  ~ redteam panel: (none) -> ${panel.join(", ")}`);
+    // Grunts added by the same patch are registered by the time it reports.
+    expect(set.content).not.toContain("no grunt registered here");
+
+    const same = await send([b, a, b]);
+    expect(same.metadata).toMatchObject({
+      added: [],
+      removed: [],
+      changed: [],
+      redteam: { changed: false, before: panel, after: panel },
+    });
+    expect(same.content).toContain(`  = redteam panel: ${panel.join(", ")}`);
+    expect(stored()).toEqual(panel);
+
+    const cleared = await send([]);
+    expect(cleared.metadata.redteam).toEqual({ changed: true, before: panel, after: [] });
+    expect(cleared.content).toContain(`  ~ redteam panel: ${panel.join(", ")} -> (none)`);
+    expect(stored()).toBeUndefined();
+  } finally {
+    dispose();
+  }
+});
+
+test("a patch dropping a saved panel's grunt names every deletion and the panel in one report", async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "squad-host-"));
+  dirs.push(directory);
+  const { writeStore } = await import("../src/squad-store.js");
+  writeStore(defaultStoreFile(), {
+    grunts: { "p/a": {}, "p/b": {}, "p/c": {} },
+    drills: {},
+    redteam: ["p/b"],
+  });
+  const { tools, dispose } = await setupHost({ directory });
+  const revision = storeRevision(defaultStoreFile());
+  try {
+    const out = (
+      await tools
+        .get("squad_patch")
+        .execute({ revision, grunts: { "p/a": {} } }, { agent: "build" })
+    ).content;
+    expect(out).toContain("DELETE 2 agent(s):\n  - grunt p/b\n  - grunt p/c");
+    expect(out).toContain("names models without a grunt in this roster: p/b.");
+    expect(storeRevision(defaultStoreFile())).toBe(revision);
   } finally {
     dispose();
   }
