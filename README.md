@@ -33,7 +33,9 @@ You talk to `build` as usual. What you may want from the squad:
 | You want | Say |
 | --- | --- |
 | add, drop or retune a model | "add `openai/gpt-5.5` to the squad", "drill on opus at max" (`squad-draft`) |
-| a second opinion from several models | "red team this", "cross-review" (`squad-redteam`) |
+| a second opinion from several models | "red team this", "cross-review" (`squad-redteam`); runs your default panel without asking |
+| another panel, once | "red team this with opus and glm" |
+| another default panel | "change the redteam models to …" |
 | no delegation for this request | "do it yourself" / "делай сам" |
 | delegation even for a small task | "delegate this" / "делегируй" |
 | a specific subagent | name it: "use `grunt-anthropic-claude-sonnet-5`" |
@@ -103,6 +105,7 @@ OpenCode retries a rate-limited call up to 10 times, waiting up to 15 minutes ea
 - The roster is one global file, `squad.json` in the OpenCode config dir (`~/.config/opencode/` or `$XDG_CONFIG_HOME/opencode/`), written only by the plugin. No agent files are created; agents are registered through OpenCode's agent API.
 - Edit it through `squad-draft`, or directly with `squad_dump` then `squad_patch`. A patch must carry the `revision` from the dump, so two sessions cannot overwrite each other, and removing an agent needs `allow_remove`.
 - Per agent you can set `variant` (reasoning level, checked against what OpenCode accepts), `steps`, `notes` and `disable`. Descriptions are generated from `model_data.json`.
+- `redteam` lists the models of the default red-team panel; each needs a grunt. If none is saved, the first red-team picks the strongest grunt per provider and saves that. A patch without the field keeps the panel, `[]` clears it. Plugin versions without this field reject a `squad.json` that has it, so update every OpenCode process that shares the config.
 - Put weak models in `grunts` only. A weak reviewer either rubber-stamps or invents faults, which is worse than no review.
 - Drills stay read-only even under a global `allow *`: the role's rules come after yours.
 - An agent of your own at a squad id (`grunt-<provider>-<model>`) wins; that squad entry is skipped and `squad_dump` says so.

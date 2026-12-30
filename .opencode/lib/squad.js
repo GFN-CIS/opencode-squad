@@ -50,6 +50,7 @@ import {
   isSilentHang,
   normalizeGuardConfig,
 } from "../../src/rate-limit-guard.js";
+import { panelProblems } from "../../src/roster.js";
 import { validatePatchInput } from "../../src/roster-schema.js";
 import {
   formatNow,
@@ -344,6 +345,13 @@ export default {
             `${c.entries.join(" and ")} map to the same agent id ${c.id}, so neither is ` +
               "registered; keep one of them",
           );
+        }
+        const panel = panelProblems(store.roster);
+        for (const id of panel.missing) {
+          notes.push(`redteam: ${id} has no grunt, so the default red-team panel runs without it`);
+        }
+        for (const id of panel.disabled) {
+          notes.push(`redteam: the grunt of ${id} is disabled, so the panel runs without it`);
         }
       }
       for (const id of lateReport.stray) {
@@ -838,6 +846,7 @@ export default {
             return { content: `Roster is invalid:\n${errors.map((e) => `  - ${e}`).join("\n")}` };
           }
           const valid = /** @type {SquadPatchInput} */ (raw);
+          /** @type {import("../../src/squad-store.js").Roster} */
           const roster = { grunts: valid.grunts ?? {}, drills: valid.drills ?? {} };
           // Two model ids with one agent id would leave one entry unregistered
           // while the report counts both (#90).
@@ -889,6 +898,19 @@ export default {
               };
             }
             const current = squad.roster;
+            // An omitted panel is kept, not cleared: a caller that forgot the
+            // field would otherwise lose the user's choice silently.
+            const panel = valid.redteam ?? current.redteam;
+            if (panel?.length) roster.redteam = panel;
+            const { missing } = panelProblems(roster);
+            if (missing.length) {
+              return {
+                refused:
+                  "REFUSED: the default red-team panel (`redteam`) names models without a grunt " +
+                  `in this roster: ${missing.join(", ")}. Nothing was written. Add the grunt, or ` +
+                  "pass `redteam` without that model.",
+              };
+            }
             // A hand-authored agent already holding an id this roster wants.
             const foreign = [];
             for (const [key, role] of /** @type {const} */ ([
@@ -924,7 +946,7 @@ export default {
               foreign,
             });
             if (result.ok) writeStore(storeFile, roster);
-            return { result };
+            return { result, previousPanel: current.redteam };
           });
           if (locked.busy) {
             const holder = locked.holder;
@@ -944,10 +966,15 @@ export default {
             };
           }
           if ("refused" in locked.value) return { content: locked.value.refused };
-          const { result } = locked.value;
+          const { result, previousPanel } = locked.value;
           if (result.ok) await syncSquadAgents({ force: true });
           return {
-            content: formatPatchReport(result, { store: storeFile, roster, notes: squadNotes() }),
+            content: formatPatchReport(result, {
+              store: storeFile,
+              roster,
+              notes: squadNotes(),
+              previousPanel,
+            }),
             metadata: { ok: result.ok, ...result.diff },
           };
         },

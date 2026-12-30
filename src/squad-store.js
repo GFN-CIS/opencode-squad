@@ -25,7 +25,8 @@ export function defaultStoreFile() {
 }
 
 /**
- * @typedef {{grunts: Record<string, Record<string, any>>, drills: Record<string, Record<string, any>>}} Roster
+ * @typedef {{grunts: Record<string, Record<string, any>>, drills: Record<string, Record<string, any>>, redteam?: string[]}} Roster
+ *   redteam: the default red-team panel, model ids of grunts; absent when none is saved
  * @typedef {{state: "missing"} | {state: "ok", roster: Roster, revision: string} | {state: "invalid", reason: string}} StoreRead
  *   revision: of the bytes this roster was read from (storeRevision)
  */
@@ -67,7 +68,7 @@ export function readStore(file) {
  * control. Atomic: a concurrent reader never sees half a squad.
  *
  * @param {string} file
- * @param {{grunts?: Record<string, any>, drills?: Record<string, any>}} roster
+ * @param {{grunts?: Record<string, any>, drills?: Record<string, any>, redteam?: string[]}} roster
  */
 export function writeStore(file, roster) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -182,12 +183,17 @@ function lockHolder(lock) {
 }
 
 /**
- * @param {{grunts?: Record<string, any>, drills?: Record<string, any>}} roster
+ * @param {{grunts?: Record<string, any>, drills?: Record<string, any>, redteam?: string[]}} roster
  * @returns {Roster}
  */
 function normalize(roster) {
   /** @param {Record<string, any> | undefined} map */
   const sorted = (map) =>
     Object.fromEntries(Object.entries(map ?? {}).sort(([a], [b]) => a.localeCompare(b)));
-  return { grunts: sorted(roster.grunts), drills: sorted(roster.drills) };
+  const panel = [...new Set(roster.redteam ?? [])].sort((a, b) => a.localeCompare(b));
+  return {
+    grunts: sorted(roster.grunts),
+    drills: sorted(roster.drills),
+    ...(panel.length ? { redteam: panel } : {}),
+  };
 }

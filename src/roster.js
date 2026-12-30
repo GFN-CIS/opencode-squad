@@ -27,6 +27,9 @@
 //   { "grunts": { "zai-coding-plan/glm-5.3": { "variant": "high" } },
 //     "drills": { "anthropic/claude-opus-5": { "variant": "max" } } }
 //
+// Beside the role maps, an optional `redteam` lists the model ids whose grunts
+// form the default red-team panel (skills/squad-redteam).
+//
 // This replaced a flat model list carrying a `roles` array, for two reasons
 // worth keeping written down. First, one entry per MODEL forced one `variant`
 // per model, so "grunt at high, drill at max" was inexpressible — and a drill,
@@ -144,6 +147,21 @@ function flatten(roster) {
     }
   }
   return out;
+}
+
+/**
+ * Default red-team panel members that cannot run. The panel is dispatched
+ * without asking the user, so a member that lost its grunt must be named.
+ *
+ * @param {{grunts?: Record<string, any>, redteam?: string[]}} roster
+ * @returns {{missing: string[], disabled: string[]}}
+ *   missing: no grunt entry; disabled: parked, skipped until enabled again
+ */
+export function panelProblems({ grunts = {}, redteam = [] }) {
+  return {
+    missing: redteam.filter((id) => !Object.hasOwn(grunts, id)),
+    disabled: redteam.filter((id) => Object.hasOwn(grunts, id) && grunts[id]?.disable === true),
+  };
 }
 
 /**

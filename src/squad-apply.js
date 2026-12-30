@@ -189,10 +189,11 @@ export function planPatch({ current, next, allowRemove = false, foreign = [] }) 
  * drops an unknown one silently.
  *
  * @param {PatchOk | PatchRefused} result
- * @param {{store: string, roster: Record<string, Record<string, any>>, notes?: string[]}} context
+ * @param {{store: string, roster: Record<string, any>, notes?: string[], previousPanel?: string[]}} context
+ *   previousPanel: the default red-team panel before the patch
  * @returns {string}
  */
-export function formatPatchReport(result, { store, roster, notes = [] }) {
+export function formatPatchReport(result, { store, roster, notes = [], previousPanel = [] }) {
   const lines = [`Squad roster: ${store}`];
   for (const n of notes) lines.push(`  note   ${n}`);
 
@@ -229,6 +230,17 @@ export function formatPatchReport(result, { store, roster, notes = [] }) {
     ...diff.changed.map((c) => `  ~ ${c}`),
     ...diff.removed.map((r) => `  - ${r}`),
   );
+  // Told even when unchanged: this panel later runs without a question.
+  const panel = [...new Set(/** @type {string[]} */ (roster.redteam ?? []))].sort();
+  const before = [...previousPanel].sort();
+  if (panel.length || before.length) {
+    const same = JSON.stringify(panel) === JSON.stringify(before);
+    lines.push(
+      `  ${same ? "=" : "~"} redteam panel: ` +
+        (same ? "" : `${before.join(", ") || "(none)"} -> `) +
+        (panel.join(", ") || "(none)"),
+    );
+  }
   const variants = [];
   for (const [key, role] of [
     ["grunts", "grunt"],

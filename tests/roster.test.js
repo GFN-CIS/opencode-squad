@@ -1,5 +1,12 @@
 import { expect, test } from "vitest";
-import { buildRoster, diffRoster, NOTES_CLOSE, NOTES_OPEN, parseAgentFile } from "../src/roster.js";
+import {
+  buildRoster,
+  diffRoster,
+  NOTES_CLOSE,
+  NOTES_OPEN,
+  panelProblems,
+  parseAgentFile,
+} from "../src/roster.js";
 import { validateRoster } from "../src/roster-schema.js";
 
 const FILE = [
@@ -185,6 +192,24 @@ test("validateRoster refuses a description and points at model_data info", () =>
 
 test("validateRoster names a wrapper key it does not know", () => {
   expect(validateRoster({ roster: { grunts: {} } })).toEqual([
-    'unknown top-level key "roster" (expected grunts, drills)',
+    'unknown top-level key "roster" (expected grunts, drills, redteam)',
   ]);
+});
+
+test("validateRoster checks the shape of the red-team panel, not its membership", () => {
+  expect(validateRoster({ grunts: {}, redteam: ["a/b"] })).toEqual([]);
+  expect(validateRoster({ redteam: "a/b" })).toEqual(["redteam must be an array of model ids"]);
+  expect(validateRoster({ redteam: ["a/b", "nope", 1] })).toEqual([
+    "redteam[1] is not a provider/model id",
+    "redteam[2] is not a provider/model id",
+  ]);
+});
+
+test("panelProblems names members without a grunt and disabled ones", () => {
+  const grunts = { "a/on": {}, "a/off": { disable: true } };
+  expect(panelProblems({ grunts, redteam: ["a/on", "a/off", "a/gone"] })).toEqual({
+    missing: ["a/gone"],
+    disabled: ["a/off"],
+  });
+  expect(panelProblems({ grunts })).toEqual({ missing: [], disabled: [] });
 });

@@ -1,6 +1,6 @@
 ---
 name: squad-redteam
-description: Use when the user wants a cross-model red-team / second-opinion review — dispatch the SAME artifact or question to several grunts in parallel (different providers/models) and have sarge cross-analyze their independent findings into one consolidated report. Mirrors @alexmkx/opencode-multi-delegate's parallel-dispatch-and-consolidate pattern, but reuses the already-drafted `grunt-*` squad instead of a separate delegate config. Uses grunts, not drills — the panel needs live MCP access to pull artifacts, and drills have no MCP tools. ALWAYS let the user pick which grunts run, via the multi-select question tool, defaulting to the single strongest grunt per provider. Triggers — "redteam", "red team this", "cross-review", "second opinion from other models", "перепроверь другими моделями", "устрой редтим", "кросс-ревью".
+description: Use when the user wants a cross-model red-team / second-opinion review — dispatch the SAME artifact or question to several grunts in parallel (different providers/models) and have sarge cross-analyze their independent findings into one consolidated report. Mirrors @alexmkx/opencode-multi-delegate's parallel-dispatch-and-consolidate pattern, but reuses the already-drafted `grunt-*` squad instead of a separate delegate config. Uses grunts, not drills — the panel needs live MCP access to pull artifacts, and drills have no MCP tools. Runs the default panel saved in the squad config without asking the user which models to use; also use it to show or change that default panel. Triggers — "redteam", "red team this", "cross-review", "second opinion from other models", "перепроверь другими моделями", "устрой редтим", "кросс-ревью", "change the redteam models", "поменяй модели редтима".
 license: MIT
 ---
 
@@ -12,7 +12,8 @@ and has you (sarge) cross-analyze their independent findings — agreement
 across models is much stronger evidence than one model's say-so. Same idea as
 `@alexmkx/opencode-multi-delegate`, adapted to reuse the squad's own `grunt-*`
 agents (already scaffolded by `squad-draft`) instead of a standalone
-delegate-model config — no new agents, no new config file.
+delegate-model config — no new agents, no new config file: the default panel is
+the `redteam` list in the squad roster.
 
 **Grunts, not drills.** `drill-*` can inspect with allowlisted git/gh/glab
 commands and web tools, but has no MCP access and cannot clone a repo. A panel
@@ -40,9 +41,9 @@ step 3's `subagent` calls are sent:
   view), **ask the user what to red-team before doing anything else.** Do not
   fall back to "whatever seems to be the current task" — a wrong guess here
   means every panel member reviews the wrong thing.
-- The only tools you may use before dispatch are the discovery commands in
-  step 1 (`squad_dump`, the `squad_metrics` tool) and the
-  multi-select question tool.
+- The only tools you may use before dispatch are the ones step 1 names
+  (`squad_dump`, `squad_metrics`, `squad_patch` for the panel alone) and the
+  question tool.
 
 And every dispatched grunt gets told, verbatim, in its task brief (step 3):
 **investigation only — do NOT edit, write, or modify any file, do NOT open a
@@ -58,32 +59,53 @@ discovery) rather than trusting a live inventory that may not have reached you
 this turn. If there are no `grunt-*` agents, tell the user to run `squad-draft`
 first.
 
-## 1. Pick the panel
+## 1. Resolve the panel — do not ask which models to use
 
-1. **Discover the grunts yourself — don't rely on the bootstrap inventory
-   having arrived this turn.** Read the source of truth directly:
-   call `squad_dump`. Its `grunts` map is keyed by model id
-   (`provider/model`); the agent id is `grunt-<provider>-<model>`. Group the
-   grunts by provider.
-2. Within each provider group, rank by capability. Use the `squad_metrics`
-   result already in your history, or call it once with the grunts' models if
-   it is not: the
-   SuperIndex score (SI) is the overall ranking, the agentic benchmarks
-   (TerminalBench4, APEX-Agents, FrontierSWE) break ties for code review.
-   Pick the strongest grunt per provider as the pre-checked default — one
-   per provider, not the whole roster. If metrics are unavailable, default to
-   any one grunt per provider and say the ranking is unavailable.
-3. **Ask, don't assume.** Present all available grunts as a multi-select
-   question (use the built-in interactive question tool — checkboxes,
-   `multiple: true`), each grunt labeled with its model and, if you have it,
-   a one-line capability hint (SI score, an agentic benchmark, price or
-   subscription), with the per-provider
-   defaults above pre-checked. Let the user add or remove any grunt freely
-   (e.g. run every grunt from one provider, or add a cheap one for a
-   fast/rough pass). Do not skip this ask even when the default looks
-   obviously right — panel composition is the user's call.
-4. If the user picks zero grunts, fall back to the computed defaults and say
-   so; do not abort.
+Call `squad_dump`. `grunts` is keyed by model id (`provider/model`); the agent id
+is `grunt-<provider>-<model>`. `redteam`, when present, is the default panel: the
+model ids whose grunts run.
+
+Take the first case that applies:
+
+1. **The user named models for this run** ("red-team with opus and glm") → run
+   those. The saved panel stays as it is.
+2. **The user asked to choose** → show all enabled grunts as a multi-select
+   question (`multiple: true`) with the saved panel pre-checked. The answer is
+   for this run only.
+3. **A panel is saved** → run it. No question and no `squad_metrics` call.
+4. **No panel is saved** → compute one: the strongest enabled grunt of each
+   provider, or the two strongest when there is only one provider. Rank with
+   `squad_metrics` (use the result already in your history, or call it once): the
+   SuperIndex score (SI) first, the agentic benchmarks (TerminalBench4,
+   APEX-Agents, FrontierSWE) to break ties. Save it as the default (below), then
+   go on to dispatch; do not ask for approval. If metrics are unavailable, take
+   any one grunt per provider, say so, and do not save that panel.
+
+Then check the members, whichever case they came from:
+
+- **Missing or disabled grunt** → skip it and name it.
+- **Owner rule.** Nobody reviews the panel before it runs, so this check is
+  yours. An `Owner rule: …` in a grunt's description that excludes this artifact
+  (secrets, production config, …) takes that grunt out of this run. Name it and
+  the rule. If you cannot tell whether the rule covers the artifact, leave the
+  grunt out.
+- **Fewer than two left** → in cases 3 and 4, fill up to two from the ranking in
+  case 4, for this run only, under the same checks. A panel the user picked
+  (cases 1 and 2) is not padded. With a single grunt, run it and say that this is
+  not a cross-model check.
+
+Before dispatching, state the panel in one line, so the user can object.
+
+**Saving or changing the default panel.** Pass the whole document from
+`squad_dump` to `squad_patch`, its `revision` included, with only `redteam`
+edited. Every id in it needs an entry in `grunts`. Do this when case 4 computed a
+panel or when the user asks to change the default; a one-off choice is never
+saved. `"redteam": []` clears it, and the next run computes a new one. If the
+patch is refused while a red-team is waiting, dispatch anyway and report the
+refusal.
+
+If the user only asked to show or change the default panel, stop here: there is
+nothing to dispatch.
 
 ## 2. Pin down what's being red-teamed
 
@@ -170,7 +192,8 @@ actual artifact yourself before reporting them as such.
 [your synthesized call — safe to proceed / needs fixes / needs a human call]
 ```
 
-State plainly which grunts you ran (panel composition) and that this replaces
+State plainly which grunts you ran, which members you skipped and why, and, if you
+saved a new default panel, that it is saved and can be changed on request. This replaces
 neither your own judgment nor, for actual changes, the normal grunt/drill PDCA
 cycle in `squad-delegate` — this skill is a review/second-opinion tool, not an
 execution path.

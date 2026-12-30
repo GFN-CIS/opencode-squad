@@ -22,7 +22,8 @@ roster they speak is one map per role, keyed by model id:
 { "revision": "3f9c0a1b2c4d5e6f",
   "grunts": { "zai-coding-plan/glm-5.3": { "variant": "high" },
               "openai/gpt-5.6-luna": {} },
-  "drills": { "anthropic/claude-opus-5": { "variant": "max" } } }
+  "drills": { "anthropic/claude-opus-5": { "variant": "max" } },
+  "redteam": ["openai/gpt-5.6-luna", "zai-coding-plan/glm-5.3"] }
 ```
 
 `revision` identifies the roster you were shown; keep it when you send the
@@ -32,6 +33,10 @@ An agent exists if it appears in a role map, and `{}` is a valid entry meaning
 "this model, role defaults". Per-agent fields: `variant`, `notes`, `steps`,
 `disable` — all optional, all described in the tool schema. There is no
 `description` field: the plugin writes each agent's description itself (step 3).
+
+`redteam` is the default red-team panel: model ids that have an entry in
+`grunts`. `squad-redteam` runs it without asking. It is optional; a patch without
+it keeps the saved panel, `[]` clears it.
 
 **Be proactive.** The moment this skill is invoked, run the whole flow yourself.
 Do NOT sit waiting for the user to hand you a model list; proposing it is your
@@ -153,12 +158,19 @@ job. (If they hand you an explicit list, honor it.)
    other key). No limits or prices: you and sarge know what the common plans
    include, and `squad_metrics` shows the plan next to each model.
 
+4c. **Propose the red-team panel.** If the roster has no `redteam`, propose the
+   strongest grunt of each provider, or the two strongest when there is only one
+   provider. If it has one, leave it alone, unless your delta removes one of its
+   grunts (the patch is refused while `redteam` names it) or adds a clearly
+   stronger model: then put the change in the delta.
+
 5. **Ask, as a delta.** In one message (use the question tool if available), show
    what will CHANGE against the dumped roster, not just the end state:
    ```
    + grunt zai-coding-plan/glm-5.3   variant high
    ~ info  zai-coding-plan/glm-5.3   "no secrets, no production" (model_data.json)
    ~ drill anthropic/claude-opus-5   variant max (was none)
+   ~ redteam anthropic/claude-opus-5, zai-coding-plan/glm-5.3 (was none)
    - nothing
    = 6 agents unchanged
    ```

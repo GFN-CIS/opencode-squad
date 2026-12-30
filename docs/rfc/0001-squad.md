@@ -118,6 +118,9 @@ Roster:
 | FR-022 | **WHEN** another process has changed the content of `squad.json`, **THE** plugin **SHALL** apply the change on its next request, whatever the file's size and timestamps. | GOAL-5 |
 | FR-023 | **IF** `squad.json` exists but does not parse or validate, **THEN THE** plugin **SHALL** leave it unchanged, register nothing new from it, and refuse every patch. | GOAL-5 |
 | FR-024 | **WHILE** another process holds the roster lock, **THE** `squad_patch` tool **SHALL** write nothing and leave the lock in place, and name its holder per CON-011. | GOAL-5 |
+| FR-048 | **THE** `squad.json` file **MAY** hold a default red-team panel, `redteam`; `squad_dump` **SHALL** return it, and a patch without the field **SHALL** keep it. | GOAL-5 |
+| FR-049 | **IF** a patch would leave the red-team panel naming a model without a grunt, **THEN** it **SHALL** write nothing and name the model. | GOAL-5 |
+| FR-050 | **IF** the panel in `squad.json` names a model whose grunt is missing or disabled, **THEN THE** plugin **SHALL** still register the squad, and `squad_dump` **SHALL** name the model. | GOAL-5 |
 | FR-025 | **THE** plugin **SHALL** replace `squad.json` and `model_data.json` atomically, write through a symlink to its target, keep the file's permission bits, and refuse a dangling symlink. | GOAL-7 |
 
 Owner notes and descriptions:
@@ -182,12 +185,13 @@ Release:
 ```json
 { "version": 1,
   "grunts": { "<provider>/<model>": { "variant": "high", "steps": 25, "notes": "…", "disable": false } },
-  "drills": { "<provider>/<model>": {} } }
+  "drills": { "<provider>/<model>": {} },
+  "redteam": ["<provider>/<model>"] }
 ```
 
-An entry's presence makes the agent; `{}` means role defaults. Keys are kept sorted.
+An entry's presence makes the agent; `{}` means role defaults. Keys are kept sorted. `redteam`, optional, is the default red-team panel by grunt model.
 
-`squad_patch` input: `{ grunts, drills, revision, allow_remove? }`. `revision` is the first 16 hex characters of the SHA-256 of the `squad.json` bytes, or `none` when the file is absent.
+`squad_patch` input: `{ grunts, drills, redteam?, revision, allow_remove? }`. `revision` is the first 16 hex characters of the SHA-256 of the `squad.json` bytes, or `none` when the file is absent.
 
 `model_data.json`:
 

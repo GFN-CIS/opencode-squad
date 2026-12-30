@@ -47,10 +47,22 @@ const agentMap = (key) =>
       iss.code === "invalid_type" ? `${key} must be an object keyed by model id` : undefined,
   });
 
+const PANEL_MESSAGE = "redteam must be an array of model ids";
+const PANEL_ID_MESSAGE = "is not a provider/model id";
+
 /** The roster document squad_dump prints and squad_patch takes back. */
 const RosterSchema = z.strictObject({
   grunts: agentMap("grunts").describe(ARG_DESCRIPTIONS["patch.grunts"]).optional(),
   drills: agentMap("drills").describe(ARG_DESCRIPTIONS["patch.drills"]).optional(),
+  // Shape only: whether each id has a grunt is checked at the patch
+  // (panelProblems in src/roster.js), so a stale panel in a hand-edited
+  // squad.json is reported and never takes the whole squad down.
+  redteam: z
+    .array(z.string({ error: PANEL_ID_MESSAGE }).regex(MODEL_ID_RE, { error: PANEL_ID_MESSAGE }), {
+      error: PANEL_MESSAGE,
+    })
+    .describe(ARG_DESCRIPTIONS["patch.redteam"])
+    .optional(),
 });
 
 /** squad_patch's whole input: the roster plus the call's own switches. */
@@ -156,6 +168,8 @@ function validateWith(schema, doc) {
       errors.push(issue.message);
     } else if (issue.code === "invalid_key") {
       errors.push(`${at}: "${String(issue.path.at(-1))}" is not a provider/model id`);
+    } else if (issue.path[0] === "redteam") {
+      errors.push(`redteam[${String(issue.path[1])}] ${issue.message}`);
     } else if (issue.path.length === 2) {
       errors.push(`${at} ${issue.message}`);
     } else {
