@@ -7,7 +7,12 @@ import { fileURLToPath } from "node:url";
 import { writeFileAtomic } from "../../src/fs-atomic.js";
 import { billingFor, ownerRules } from "../../src/metrics.js";
 import { metricsDir, readMetrics, refreshMetrics } from "../../src/metrics-cache.js";
-import { buildModelData, modelsChanged, readModelDataFile } from "../../src/model-data.js";
+import {
+  buildModelData,
+  layerSection,
+  modelsChanged,
+  readModelDataFile,
+} from "../../src/model-data.js";
 import { opencodeConfigDir, opencodeDataDir } from "../../src/paths.js";
 import { createPromptLoader } from "../../src/prompt-inject.js";
 import { rosterCollisions } from "../../src/squad-agents.js";
@@ -88,7 +93,7 @@ export async function getMetrics(waitMs = 10_000) {
 // project root's .opencode and, for a session opened below the root, its own
 // directory's; directories in between are not searched. One read serves both
 // sections, so `models` and `providers` always come from the same version of
-// each file; later files win over earlier ones key by key.
+// each file; layerSection says how the files combine.
 // `directory: null` reads the global file only.
 //
 // Cached on the files' (mtime, size), not for the process lifetime: the
@@ -144,8 +149,8 @@ export function loadModelSettings(directory = process.cwd(), root) {
       continue;
     }
     settings.found = true;
-    Object.assign(settings.models, read.data.models);
-    Object.assign(settings.providers, read.data.providers ?? {});
+    layerSection(settings.models, read.data.models);
+    layerSection(settings.providers, read.data.providers);
   }
   _modelSettingsCache.set(key, { sig, settings });
   return settings;

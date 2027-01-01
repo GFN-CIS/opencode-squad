@@ -54,7 +54,7 @@ test("FR-028: the global file follows the squad and keeps hand-written fields; a
 }, 90_000);
 
 /** What squad_metrics says of p/m when only the project root's file holds a rule. */
-const metricsWithRootRule = ({ git = false, subdir = "" } = {}) =>
+const metricsWithRootRule = ({ git = false, subdir = "", local = "" } = {}) =>
   runCode(
     'return await tools.squad_metrics({models: ["p/m"]})',
     { permissions: [{ action: "*", resource: "*", effect: "allow" }] },
@@ -66,6 +66,9 @@ const metricsWithRootRule = ({ git = false, subdir = "" } = {}) =>
         const file = path.join(project, ".opencode", "model_data.json");
         await fs.mkdir(path.dirname(file), { recursive: true });
         await fs.writeFile(file, '{"providers": {"p": {"info": "no production config"}}}');
+        if (!local) return;
+        await fs.mkdir(path.join(project, subdir, ".opencode"));
+        await fs.writeFile(path.join(project, subdir, ".opencode", "model_data.json"), local);
       },
     },
   );
@@ -78,4 +81,13 @@ test("FR-040: a session in a subfolder of a git project sees the rule of the roo
   expect(await metricsWithRootRule({ git: true, subdir: "packages/a" })).toMatch(
     /^- p\/m: .*owner rule: no production config/m,
   );
+}, 90_000);
+
+test("FR-051: a plan in the subfolder's file leaves the root's rule in force", async () => {
+  const text = await metricsWithRootRule({
+    git: true,
+    subdir: "packages/a",
+    local: '{"providers": {"p": "My Plan"}}',
+  });
+  expect(text).toMatch(/^- p\/m: .*My Plan.*owner rule: no production config/m);
 }, 90_000);

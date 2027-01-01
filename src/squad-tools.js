@@ -32,11 +32,12 @@ export const TOOL_DESCRIPTIONS = {
     "before squad_patch — the roster is a document you edit, not one you retype. " +
     "Returns JSON with a `revision`; pass the edited document back WITH it.",
   squad_metrics:
-    "Benchmark scores, list prices, context windows and billing for the models you " +
+    "The owner's rules, billing, context windows, list prices and benchmark scores for the models you " +
     "name — pass the `model:` of every grunt/drill in your inventory. Call it ONCE " +
     "per chat, before your first routing decision; the result stays in your " +
     "history. Call it again only after your context was compacted or the squad " +
-    "changed, and for every red-team (squad-redteam). Data is fetched live (cached up to 48h), so trust it over any number " +
+    "changed, and for every red-team (squad-redteam). Rules are read on every call, prices and " +
+    "scores fetched live (cached up to 48h), so trust it over any number " +
     "you remember. `full: true` returns EVERY metric for up to 6 models, for a " +
     "close call the one-line summary does not settle.",
   squad_patch:

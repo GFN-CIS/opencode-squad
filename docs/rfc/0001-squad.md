@@ -130,6 +130,7 @@ Owner notes and descriptions:
 | FR-026 | **THE** description of a squad agent **SHALL** consist of its role, the owner rules that apply to its model, and its provider's billing, and **SHALL** contain no benchmark, price or rank. | GOAL-3 |
 | FR-027 | **IF** `model_data.json` cannot be read, **THEN THE** plugin **SHALL** keep the owner rules it last read, or else state in each squad agent's description that the owner rules are unknown, and **SHALL NOT** write the file. | GOAL-3 |
 | FR-028 | **WHEN** the plugin starts, **THE** global `model_data.json` **SHALL** gain an empty entry for each new squad model, lose the entries of models no longer in the squad, keep every hand-written field, and be written only if its content changed; a project's file **SHALL NOT** be written. | GOAL-7 |
+| FR-051 | **WHERE** several `model_data.json` files apply, **THE** `squad_metrics` tool **SHALL** show every owner rule any of them states for a model or its provider, and it and `squad_session` **SHALL** take each other field from the nearest file that states it. Agent descriptions carry the global file only. | GOAL-3 |
 
 Lead bootstrap:
 

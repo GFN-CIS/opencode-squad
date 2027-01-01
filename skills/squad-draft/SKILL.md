@@ -83,7 +83,8 @@ job. (If they hand you an explicit list, honor it.)
    the model's `info` from `model_data.json` (a binding routing rule, e.g. "no
    secrets, no production") and the provider's plan. The plugin builds it
    whenever it registers the agents (at start and after every `squad_patch`),
-   so an edited `info` or plan reaches sarge after a restart without a re-draft. Benchmarks, prices,
+   so an edited `info` or plan reaches the description after a restart without a
+   re-draft, and `squad_metrics` on its next call. Benchmarks, prices,
    context and rankings stay out — sarge reads them live from `squad_metrics`;
    a frozen copy goes stale (a GLM grunt kept advertising "(60/75/84)" long
    after its source re-scored it at half that). `squad_patch` refuses a

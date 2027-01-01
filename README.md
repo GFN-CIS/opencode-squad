@@ -73,10 +73,11 @@ In `~/.config/opencode/` (or a project's `.opencode/`). Only hand-written fields
 
 - `providers`: your plan per provider, or `"api"` for metered billing. The lead prefers subscription models when quality is comparable. `squad-draft` asks for missing plans.
 - `info`: a routing rule the lead treats as binding, above benchmarks. Per provider or per model.
+- With several files (global, repository root, the session's directory) the nearest one wins field by field, except `info`: rules add up, so a nearer file cannot lift one. To lift a rule, edit the file that states it.
 - `billing` (per model): overrides the provider's plan.
 - `cache_ttl_seconds` (per model): overrides the prompt-cache TTL the plugin assumes (`src/cache-status.js`). `scripts/squad-measure-cache-ttl.mjs` measures real TTLs from your session history.
 
-Changes apply after a restart. A file that does not parse is never overwritten; `squad_dump` names it.
+`squad_metrics` and `squad_session` read an edit on their next call. Agent descriptions show the global file only and follow after a restart or the next `squad_patch`. A file that does not parse is never overwritten; `squad_dump` names the global one, `squad_metrics` any of them.
 
 ### Rate-limit guard
 
@@ -119,7 +120,7 @@ The lead calls these itself; you rarely need to.
 | --- | --- |
 | `squad_dump` | the roster, its `revision`, the grunts registered here, accepted variants per model, problems |
 | `squad_patch` | writes a new roster; refuses stale revisions and unasked deletions |
-| `squad_metrics` | benchmarks, price, context and billing per model, from SuperIndex and llmbenchmark.ai, refreshed every 48 h |
+| `squad_metrics` | your rules, billing, context, price and benchmarks per model; the last two from SuperIndex and llmbenchmark.ai, refreshed every 48 h |
 | `squad_session` | whether a subagent session's cache is still warm, its context size, why its result came back empty; with no arguments, the time and the caller's context size |
 | `squad_compact` | compacts a subagent session before reuse |
 
