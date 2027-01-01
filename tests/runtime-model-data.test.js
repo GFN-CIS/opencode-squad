@@ -176,7 +176,7 @@ test("no legacy squad, no import: squad.json is not created empty", () => {
   expect(fs.existsSync(storeFile)).toBe(false);
 });
 
-test("models and providers come from one read: project over global by key, global-only for null", () => {
+test("models and providers come from one read: rules add up, the nearer plan wins, null reads the global file", () => {
   const project = fs.mkdtempSync(path.join(os.tmpdir(), "squad-project-"));
   try {
     fs.writeFileSync(
@@ -194,9 +194,9 @@ test("models and providers come from one read: project over global by key, globa
     );
 
     const merged = loadModelSettings(project);
-    expect(merged.models["a/b"].info).toBe("project ab");
+    expect(merged.models["a/b"].info).toBe("global ab / project ab");
     expect(merged.models["c/d"].info).toBe("global cd");
-    expect(merged.providers).toEqual({ a: "Max 5x", c: "Pro" });
+    expect(merged.providers).toEqual({ a: "Max 5x", c: { plan: "Pro" } });
     expect(merged.problems).toEqual([]);
 
     const globalOnly = loadModelSettings(null);
@@ -209,8 +209,8 @@ test("models and providers come from one read: project over global by key, globa
       JSON.stringify({ models: { "a/b": { info: "edited ab!" } }, providers: { c: "Pro+" } }),
     );
     const edited = loadModelSettings(project);
-    expect(edited.models["a/b"].info).toBe("edited ab!");
-    expect(edited.providers.c).toBe("Pro+");
+    expect(edited.models["a/b"].info).toBe("global ab / edited ab!");
+    expect(edited.providers.c).toEqual({ plan: "Pro+" });
 
     // A broken project file is reported and ignored; the global one still applies.
     fs.writeFileSync(projectFile, "{oops");
@@ -220,4 +220,79 @@ test("models and providers come from one read: project over global by key, globa
   } finally {
     fs.rmSync(project, { recursive: true, force: true });
   }
+});
+
+test("a session below the project root reads the root's file, then its own on top", () => {
+  const project = path.join(root, "project");
+  const sub = path.join(project, "pkg");
+  for (const [dir, models] of [
+    [project, { "a/b": { info: "root ab" }, "c/d": { info: "root cd" } }],
+    [sub, { "a/b": { info: "sub ab" } }],
+  ]) {
+    fs.mkdirSync(path.join(dir, ".opencode"), { recursive: true });
+    fs.writeFileSync(path.join(dir, ".opencode", "model_data.json"), JSON.stringify({ models }));
+  }
+  const infos = (...args) =>
+    Object.fromEntries(
+      Object.entries(loadModelSettings(...args).models).map(([id, m]) => [id, m.info]),
+    );
+  expect(infos(sub)).toEqual({ "a/b": "sub ab" });
+  expect(infos(sub, project)).toEqual({ "a/b": "root ab / sub ab", "c/d": "root cd" });
+  expect(infos(project, project)).toEqual({ "a/b": "root ab", "c/d": "root cd" });
+});
+
+test("a nearer file changes the field it states and lifts no rule (FR-051)", () => {
+  const project = path.join(root, "project");
+  const sub = path.join(project, "pkg");
+  const put = (dir, data) => {
+    fs.mkdirSync(path.join(dir, ".opencode"), { recursive: true });
+    fs.writeFileSync(path.join(dir, ".opencode", "model_data.json"), JSON.stringify(data));
+  };
+  put(project, {
+    providers: { p: { plan: "Max", info: "no production config" }, q: "Pro" },
+    models: { "p/m": { info: "no secrets", billing: "api" } },
+  });
+  const over = (data) => {
+    put(sub, data);
+    const { providers, models } = loadModelSettings(sub, project);
+    return { p: providers.p, q: providers.q, m: models["p/m"] };
+  };
+  expect(over({ providers: { p: "api" }, models: { "p/m": { cache_ttl_seconds: 60 } } })).toEqual({
+    p: { plan: "api", info: "no production config" },
+    q: "Pro",
+    m: { info: "no secrets", billing: "api", cache_ttl_seconds: 60 },
+  });
+  // Another note adds to the rule; a blank one, as in a generated file, does not clear it.
+  expect(
+    over({ providers: { p: { info: "good at React" }, q: { info: "no PII" } } }),
+  ).toMatchObject({
+    p: { plan: "Max", info: "no production config / good at React" },
+    q: { plan: "Pro", info: "no PII" },
+  });
+  // Three files: the global rule comes first, and a repeated one is shown once.
+  fs.writeFileSync(globalFile, JSON.stringify({ providers: { p: { info: "no PII" } } }));
+  expect(over({ providers: { p: { info: "no PII" } } }).p).toEqual({
+    plan: "Max",
+    info: "no PII / no production config",
+  });
+  fs.rmSync(globalFile);
+  expect(
+    over({ providers: { p: { plan: "", info: "" } }, models: { "p/m": { info: " " } } }),
+  ).toEqual({
+    p: { plan: "Max", info: "no production config" },
+    q: "Pro",
+    m: { info: "no secrets", billing: "api" },
+  });
+});
+
+test("the settings cache tells project roots apart even when their files stat alike", () => {
+  const read = (name) => {
+    const project = path.join(root, name);
+    const file = path.join(project, ".opencode", "model_data.json");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ models: { "a/b": { info: name } } }));
+    fs.utimesSync(file, 1, 1);
+    return loadModelSettings(path.join(root, "session"), project).models["a/b"].info;
+  };
+  expect([read("one"), read("two")]).toEqual(["one", "two"]);
 });

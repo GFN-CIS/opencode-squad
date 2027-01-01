@@ -64,6 +64,7 @@ describe("V2 schemas", () => {
       "allow_remove",
       "drills",
       "grunts",
+      "redteam",
       "revision",
     ]);
     // The base the edit was built on is not optional (#89).

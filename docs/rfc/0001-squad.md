@@ -118,6 +118,9 @@ Roster:
 | FR-022 | **WHEN** another process has changed the content of `squad.json`, **THE** plugin **SHALL** apply the change on its next request, whatever the file's size and timestamps. | GOAL-5 |
 | FR-023 | **IF** `squad.json` exists but does not parse or validate, **THEN THE** plugin **SHALL** leave it unchanged, register nothing new from it, and refuse every patch. | GOAL-5 |
 | FR-024 | **WHILE** another process holds the roster lock, **THE** `squad_patch` tool **SHALL** write nothing and leave the lock in place, and name its holder per CON-011. | GOAL-5 |
+| FR-048 | **THE** `squad.json` file **MAY** hold a default red-team panel, `redteam`; `squad_dump` **SHALL** return it, and a patch without the field **SHALL** keep it. | GOAL-5 |
+| FR-049 | **IF** a patch would leave the red-team panel naming a model without a grunt, **THEN** it **SHALL** write nothing and name the model. | GOAL-5 |
+| FR-050 | **THE** `squad_dump` tool **SHALL** list the grunts registered in the caller's location with their models. **IF** the panel in `squad.json` names a model outside that list, **THEN THE** plugin **SHALL** still register the rest of the squad, and `squad_dump` **SHALL** name the model. | GOAL-5 |
 | FR-025 | **THE** plugin **SHALL** replace `squad.json` and `model_data.json` atomically, write through a symlink to its target, keep the file's permission bits, and refuse a dangling symlink. | GOAL-7 |
 
 Owner notes and descriptions:
@@ -127,6 +130,7 @@ Owner notes and descriptions:
 | FR-026 | **THE** description of a squad agent **SHALL** consist of its role, the owner rules that apply to its model, and its provider's billing, and **SHALL** contain no benchmark, price or rank. | GOAL-3 |
 | FR-027 | **IF** `model_data.json` cannot be read, **THEN THE** plugin **SHALL** keep the owner rules it last read, or else state in each squad agent's description that the owner rules are unknown, and **SHALL NOT** write the file. | GOAL-3 |
 | FR-028 | **WHEN** the plugin starts, **THE** global `model_data.json` **SHALL** gain an empty entry for each new squad model, lose the entries of models no longer in the squad, keep every hand-written field, and be written only if its content changed; a project's file **SHALL NOT** be written. | GOAL-7 |
+| FR-051 | **WHERE** several `model_data.json` files apply, **THE** `squad_metrics` tool **SHALL** show every owner rule any of them states for a model or its provider, and it and `squad_session` **SHALL** take each other field from the nearest file that states it. Agent descriptions carry the global file only. | GOAL-3 |
 
 Lead bootstrap:
 
@@ -182,12 +186,13 @@ Release:
 ```json
 { "version": 1,
   "grunts": { "<provider>/<model>": { "variant": "high", "steps": 25, "notes": "…", "disable": false } },
-  "drills": { "<provider>/<model>": {} } }
+  "drills": { "<provider>/<model>": {} },
+  "redteam": ["<provider>/<model>"] }
 ```
 
-An entry's presence makes the agent; `{}` means role defaults. Keys are kept sorted.
+An entry's presence makes the agent; `{}` means role defaults. Keys are kept sorted. `redteam`, optional, is the default red-team panel by grunt model.
 
-`squad_patch` input: `{ grunts, drills, revision, allow_remove? }`. `revision` is the first 16 hex characters of the SHA-256 of the `squad.json` bytes, or `none` when the file is absent.
+`squad_patch` input: `{ grunts, drills, redteam?, revision, allow_remove? }`. `revision` is the first 16 hex characters of the SHA-256 of the `squad.json` bytes, or `none` when the file is absent.
 
 `model_data.json`:
 
@@ -221,6 +226,8 @@ Plugin options: `{ "rate_limit_guard": { enabled, retry_on_errors, retryable_err
 | ASM-005 | Accepted risk: a user agent identical in every field to a legacy file is indistinguishable from it and is treated as the squad's. | ASC-1 |
 | ASM-006 | Accepted risk: while the plugin re-registers its late transform, a request for a squad agent fails as unknown. | GOAL-2 |
 | ASM-007 | Accepted risk: another process sees a roster change on its next request, not at once. | GOAL-5 |
+| ASM-008 | Accepted risk: a project's `model_data.json` is read at the repository root and in the session's own directory only. One in a directory between them, or above a session outside a repository, is not seen, so a red-team can miss a rule stated only there. | GOAL-3 |
+| ASM-009 | Accepted risk: the first red-team writes `redteam` to `squad.json`, which plugin versions up to 0.6.1 reject. | GOAL-5 |
 
 ## 5. Found defects
 

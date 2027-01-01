@@ -151,16 +151,20 @@ function legacyDefinition(text) {
 
 /**
  * @typedef {{ok: true, diff: ReturnType<typeof diffRoster>}} PatchOk
- * @typedef {{ok: false, refusal: "remove" | "foreign", problems: string[], diff: ReturnType<typeof diffRoster>}} PatchRefused
+ * @typedef {{ok: false, refusal: "remove" | "foreign" | "panel", problems: string[], missing?: string[], diff: ReturnType<typeof diffRoster>}} PatchRefused
+ *   missing: red-team panel models without a grunt, on "panel" and beside the
+ *   deletions on "remove"
  */
 
 /**
  * Decide whether a roster may replace the current one.
  *
- * Two refusals, checked before anything is written:
+ * Three refusals, in this order, checked before anything is written:
  *   foreign — the roster asks for an agent id a hand-authored agent already
  *             holds; the user's agent wins and is not taken over;
- *   remove  — the apply would delete agents and `allowRemove` is not set.
+ *   remove  — the apply would delete agents and `allowRemove` is not set;
+ *   panel   — the default red-team panel names a model without a grunt. Also
+ *             reported beside `remove`, so one retry can settle both.
  *
  * @param {{current: Record<string, any>, next: Record<string, any>, allowRemove?: boolean,
  *   foreign?: Array<{id: string, agent: string}>}} input
@@ -177,9 +181,11 @@ export function planPatch({ current, next, allowRemove = false, foreign = [] }) 
       diff,
     };
   }
+  const missing = diff.redteam.after.filter((id) => !Object.hasOwn(next.grunts ?? {}, id));
   if (diff.removed.length && !allowRemove) {
-    return { ok: false, refusal: "remove", problems: [...diff.removed], diff };
+    return { ok: false, refusal: "remove", problems: [...diff.removed], missing, diff };
   }
+  if (missing.length) return { ok: false, refusal: "panel", problems: missing, missing, diff };
   return { ok: true, diff };
 }
 
@@ -189,7 +195,7 @@ export function planPatch({ current, next, allowRemove = false, foreign = [] }) 
  * drops an unknown one silently.
  *
  * @param {PatchOk | PatchRefused} result
- * @param {{store: string, roster: Record<string, Record<string, any>>, notes?: string[]}} context
+ * @param {{store: string, roster: Record<string, any>, notes?: string[]}} context
  * @returns {string}
  */
 export function formatPatchReport(result, { store, roster, notes = [] }) {
@@ -207,7 +213,7 @@ export function formatPatchReport(result, { store, roster, notes = [] }) {
     );
     return lines.join("\n");
   }
-  if (!result.ok) {
+  if (!result.ok && result.refusal === "remove") {
     lines.push(
       "",
       `REFUSED: applying this roster would DELETE ${result.problems.length} agent(s):`,
@@ -217,6 +223,16 @@ export function formatPatchReport(result, { store, roster, notes = [] }) {
       "If you meant to ADD or RETUNE an agent, you are working from the wrong roster —",
       "dump the current squad and edit THAT, rather than composing a new one.",
     );
+  }
+  if (!result.ok) {
+    if (result.missing?.length) {
+      lines.push(
+        "",
+        "REFUSED: the default red-team panel (`redteam`) names models without a grunt " +
+          `in this roster: ${result.missing.join(", ")}. Nothing was written. Add the grunt, or ` +
+          "pass `redteam` without that model.",
+      );
+    }
     return lines.join("\n");
   }
 
@@ -229,6 +245,15 @@ export function formatPatchReport(result, { store, roster, notes = [] }) {
     ...diff.changed.map((c) => `  ~ ${c}`),
     ...diff.removed.map((r) => `  - ${r}`),
   );
+  // Told even when unchanged: this panel later runs without a question.
+  const { changed, before, after } = diff.redteam;
+  if (before.length || after.length) {
+    lines.push(
+      `  ${changed ? "~" : "="} redteam panel: ` +
+        (changed ? `${before.join(", ") || "(none)"} -> ` : "") +
+        (after.join(", ") || "(none)"),
+    );
+  }
   const variants = [];
   for (const [key, role] of [
     ["grunts", "grunt"],

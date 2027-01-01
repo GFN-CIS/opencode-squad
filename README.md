@@ -33,7 +33,9 @@ You talk to `build` as usual. What you may want from the squad:
 | You want | Say |
 | --- | --- |
 | add, drop or retune a model | "add `openai/gpt-5.5` to the squad", "drill on opus at max" (`squad-draft`) |
-| a second opinion from several models | "red team this", "cross-review" (`squad-redteam`) |
+| a second opinion from several models | "red team this", "cross-review" (`squad-redteam`); runs your default panel without asking |
+| another panel, once | "red team this with opus and glm" |
+| another default panel | "change the redteam models to …" |
 | no delegation for this request | "do it yourself" / "делай сам" |
 | delegation even for a small task | "delegate this" / "делегируй" |
 | a specific subagent | name it: "use `grunt-anthropic-claude-sonnet-5`" |
@@ -71,10 +73,11 @@ In `~/.config/opencode/` (or a project's `.opencode/`). Only hand-written fields
 
 - `providers`: your plan per provider, or `"api"` for metered billing. The lead prefers subscription models when quality is comparable. `squad-draft` asks for missing plans.
 - `info`: a routing rule the lead treats as binding, above benchmarks. Per provider or per model.
+- With several files (global, repository root, the session's directory) the nearest one wins field by field, except `info`: rules add up, so a nearer file cannot lift one. To lift a rule, edit the file that states it.
 - `billing` (per model): overrides the provider's plan.
 - `cache_ttl_seconds` (per model): overrides the prompt-cache TTL the plugin assumes (`src/cache-status.js`). `scripts/squad-measure-cache-ttl.mjs` measures real TTLs from your session history.
 
-Changes apply after a restart. A file that does not parse is never overwritten; `squad_dump` names it.
+`squad_metrics` and `squad_session` read an edit on their next call. Agent descriptions show the global file only and follow after a restart or the next `squad_patch`. A file that does not parse is never overwritten; `squad_dump` names the global one, `squad_metrics` any of them.
 
 ### Rate-limit guard
 
@@ -103,6 +106,7 @@ OpenCode retries a rate-limited call up to 10 times, waiting up to 15 minutes ea
 - The roster is one global file, `squad.json` in the OpenCode config dir (`~/.config/opencode/` or `$XDG_CONFIG_HOME/opencode/`), written only by the plugin. No agent files are created; agents are registered through OpenCode's agent API.
 - Edit it through `squad-draft`, or directly with `squad_dump` then `squad_patch`. A patch must carry the `revision` from the dump, so two sessions cannot overwrite each other, and removing an agent needs `allow_remove`.
 - Per agent you can set `variant` (reasoning level, checked against what OpenCode accepts), `steps`, `notes` and `disable`. Descriptions are generated from `model_data.json`.
+- `redteam` lists the models of the default red-team panel; each needs a grunt. If none is saved, the first red-team picks a panel and saves it, by the rule in `skills/squad-redteam/SKILL.md`. A patch without the field keeps the panel, `[]` clears it. Plugin versions without this field reject a `squad.json` that has it, so update every OpenCode process that shares the config.
 - Put weak models in `grunts` only. A weak reviewer either rubber-stamps or invents faults, which is worse than no review.
 - Drills stay read-only even under a global `allow *`: the role's rules come after yours.
 - An agent of your own at a squad id (`grunt-<provider>-<model>`) wins; that squad entry is skipped and `squad_dump` says so.
@@ -114,9 +118,9 @@ The lead calls these itself; you rarely need to.
 
 | Tool | Returns |
 | --- | --- |
-| `squad_dump` | the roster, its `revision`, accepted variants per model, problems |
+| `squad_dump` | the roster, its `revision`, the grunts registered here, accepted variants per model, problems |
 | `squad_patch` | writes a new roster; refuses stale revisions and unasked deletions |
-| `squad_metrics` | benchmarks, price, context and billing per model, from SuperIndex and llmbenchmark.ai, refreshed every 48 h |
+| `squad_metrics` | your rules, billing, context, price and benchmarks per model; the last two from SuperIndex and llmbenchmark.ai, refreshed every 48 h |
 | `squad_session` | whether a subagent session's cache is still warm, its context size, why its result came back empty; with no arguments, the time and the caller's context size |
 | `squad_compact` | compacts a subagent session before reuse |
 

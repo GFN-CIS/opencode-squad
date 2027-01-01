@@ -45,6 +45,19 @@ test("write then read round-trips, keys sorted, with the format version", () => 
   });
 });
 
+test("the red-team panel round-trips sorted and deduplicated; an empty one is no key", () => {
+  const grunts = { "a/b": {}, "z/b": {} };
+  writeStore(file, { grunts, redteam: ["z/b", "a/b", "z/b"] });
+  expect(readStore(file)).toMatchObject({ state: "ok", roster: { redteam: ["a/b", "z/b"] } });
+  writeStore(file, { grunts, redteam: [] });
+  expect(JSON.parse(fs.readFileSync(file, "utf8"))).not.toHaveProperty("redteam");
+});
+
+test("a panel naming a model without a grunt does not make the squad invalid", () => {
+  fs.writeFileSync(file, JSON.stringify({ version: 1, grunts: { "a/b": {} }, redteam: ["c/d"] }));
+  expect(readStore(file)).toMatchObject({ state: "ok", roster: { redteam: ["c/d"] } });
+});
+
 test("the revision is of the bytes: any edit changes it, none means no file (#89)", () => {
   expect(storeRevision(file)).toBe(NO_STORE_REVISION);
   writeStore(file, { grunts: { "a/b": { notes: "x" } }, drills: {} });

@@ -105,6 +105,7 @@ test("diffRoster works per AGENT, so removed is exactly the files that would go"
     removed: ["drill a/keep", "grunt a/drop"],
     changed: ['grunt a/retune: variant "low" -> "high"'],
     unchanged: ["grunt a/keep"],
+    redteam: { changed: false, before: [], after: [] },
   });
 });
 
@@ -185,6 +186,15 @@ test("validateRoster refuses a description and points at model_data info", () =>
 
 test("validateRoster names a wrapper key it does not know", () => {
   expect(validateRoster({ roster: { grunts: {} } })).toEqual([
-    'unknown top-level key "roster" (expected grunts, drills)',
+    'unknown top-level key "roster" (expected grunts, drills, redteam)',
+  ]);
+});
+
+test("validateRoster checks the shape of the red-team panel, not its membership", () => {
+  expect(validateRoster({ grunts: {}, redteam: ["a/b"] })).toEqual([]);
+  expect(validateRoster({ redteam: "a/b" })).toEqual(["redteam must be an array of model ids"]);
+  expect(validateRoster({ redteam: ["a/b", "nope", 1] })).toEqual([
+    "redteam[1] is not a provider/model id",
+    "redteam[2] is not a provider/model id",
   ]);
 });

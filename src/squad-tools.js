@@ -26,15 +26,18 @@ export const TOOL_DESCRIPTIONS = {
     "current date and time and your own context size.",
   squad_dump:
     "Read the current squad roster: every squad agent, grouped as `grunts` and " +
-    "`drills` and keyed by model id, with its per-agent settings. ALWAYS call this " +
+    "`drills` and keyed by model id, with its per-agent settings, plus `redteam`, the default " +
+    "red-team panel, when one is saved, and the grunts registered here with their agent ids. " +
+    "ALWAYS call this " +
     "before squad_patch — the roster is a document you edit, not one you retype. " +
     "Returns JSON with a `revision`; pass the edited document back WITH it.",
   squad_metrics:
-    "Benchmark scores, list prices, context windows and billing for the models you " +
+    "The owner's rules, billing, context windows, list prices and benchmark scores for the models you " +
     "name — pass the `model:` of every grunt/drill in your inventory. Call it ONCE " +
     "per chat, before your first routing decision; the result stays in your " +
     "history. Call it again only after your context was compacted or the squad " +
-    "changed. Data is fetched live (cached up to 48h), so trust it over any number " +
+    "changed, and for every red-team (squad-redteam). Rules are read on every call, prices and " +
+    "scores fetched live (cached up to 48h), so trust it over any number " +
     "you remember. `full: true` returns EVERY metric for up to 6 models, for a " +
     "close call the one-line summary does not settle.",
   squad_patch:
@@ -80,6 +83,9 @@ export const ARG_DESCRIPTIONS = {
     "rubber-stamps the work or invents faults, and both are worse than no review " +
     "because they launder a bad change as an approved one. Cheap and small " +
     "models belong in `grunts` alone.",
+  "patch.redteam":
+    "The default red-team panel: model ids that have an entry in `grunts`. squad-redteam " +
+    "runs it without asking the user. Omitted: the saved panel is kept. `[]` clears it.",
   "patch.revision":
     "The `revision` squad_dump printed with the roster you edited. Required: if the " +
     "roster changed since (another session or process patched it), the patch is " +

@@ -27,6 +27,9 @@
 //   { "grunts": { "zai-coding-plan/glm-5.3": { "variant": "high" } },
 //     "drills": { "anthropic/claude-opus-5": { "variant": "max" } } }
 //
+// Beside the role maps, an optional `redteam` lists the model ids whose grunts
+// form the default red-team panel (skills/squad-redteam).
+//
 // This replaced a flat model list carrying a `roles` array, for two reasons
 // worth keeping written down. First, one entry per MODEL forced one `variant`
 // per model, so "grunt at high, drill at max" was inexpressible — and a drill,
@@ -147,13 +150,28 @@ function flatten(roster) {
 }
 
 /**
+ * The one stored form of a red-team panel: deduplicated and sorted by code
+ * unit. Not localeCompare, which ties distinct ids (`t/ab`, `t/a\u200Db`) and
+ * would leave their order to the caller.
+ *
+ * @param {string[]} [ids]
+ * @returns {string[]}
+ */
+export function canonicalPanel(ids = []) {
+  return [...new Set(ids)].sort();
+}
+
+/**
  * Compare the roster on disk with the one being applied. The unit is the AGENT,
  * which is also the unit on disk — so `removed` is exactly the set of files that
- * would be deleted, and the guard has one thing to count.
+ * would be deleted, and the guard has one thing to count. The red-team panel is
+ * not an agent and is reported beside them.
  *
- * @param {Record<string, Record<string, any>>} current
- * @param {Record<string, Record<string, any>>} next
- * @returns {{added: string[], removed: string[], changed: string[], unchanged: string[]}}
+ * @param {Record<string, any>} current
+ * @param {Record<string, any>} next
+ * @returns {{added: string[], removed: string[], changed: string[], unchanged: string[],
+ *   redteam: {changed: boolean, before: string[], after: string[]}}}
+ *   redteam: the default panel on both sides, canonical; [] means none
  */
 export function diffRoster(current, next) {
   const cur = flatten(current);
@@ -187,10 +205,14 @@ export function diffRoster(current, next) {
   }
   for (const k of cur.keys()) if (!nxt.has(k)) removed.push(k);
 
+  const before = canonicalPanel(current?.redteam);
+  const after = canonicalPanel(next?.redteam);
+
   return {
     added: added.sort(),
     removed: removed.sort(),
     changed: changed.sort(),
     unchanged: unchanged.sort(),
+    redteam: { changed: JSON.stringify(before) !== JSON.stringify(after), before, after },
   };
 }

@@ -139,6 +139,38 @@ export function readModelDataFile(file) {
 }
 
 /**
+ * Lay one file's `models` or `providers` section over the outer files' one.
+ * A nearer file wins field by field, and a blank field states nothing. `info`
+ * is the exception: it is a binding rule, so rules add up, and neither a plan
+ * nor a second note in a nearer file can lift one.
+ *
+ * @param {Record<string, any>} outer  changed in place
+ * @param {Record<string, any>} [inner]
+ */
+export function layerSection(outer, inner = {}) {
+  /** @param {unknown} v @returns {Record<string, any>} */
+  const fields = (v) => {
+    const entry = typeof v === "string" ? { plan: v } : v && typeof v === "object" ? v : {};
+    return Object.fromEntries(
+      Object.entries(entry).filter(([, f]) => f !== null && !(typeof f === "string" && !f.trim())),
+    );
+  };
+  for (const [id, entry] of Object.entries(inner)) {
+    if (!Object.hasOwn(outer, id)) {
+      outer[id] = entry;
+      continue;
+    }
+    const was = fields(outer[id]);
+    const now = fields(entry);
+    // Split the joined text again, so a rule two files repeat stays one rule.
+    const rules = new Set(
+      [was.info, now.info].flatMap((r) => (typeof r === "string" ? r.trim().split(" / ") : [])),
+    );
+    outer[id] = { ...was, ...now, ...(rules.size ? { info: [...rules].join(" / ") } : {}) };
+  }
+}
+
+/**
  * Where a JSON.parse failed, without the source snippet V8 puts in the message.
  *
  * @param {unknown} e
